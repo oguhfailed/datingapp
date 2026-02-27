@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spark — Chat</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav>
+    <span class="nav-logo">✦ Spark</span>
+    <div class="nav-links">
+      <a href="/dashboard">Discover</a>
+      <a href="/matches">Matches</a>
+      <a href="/profile">Profile</a>
+    </div>
+  </nav>
+
+  <!-- Chat layout: header + scrollable messages + input bar -->
+  <div class="chat-page">
+    <div class="chat-header">
+      <a href="/matches" style="color:var(--muted);font-size:1.4rem;text-decoration:none;">‹</a>
+      <div class="chat-avatar" id="chatAvatar">👤</div>
+      <div>
+        <strong id="chatName">Loading...</strong>
+        <div class="text-muted" style="font-size:0.8rem;">matched with you</div>
+      </div>
+    </div>
+
+    <div class="chat-messages" id="messages">
+      <div class="empty-state" id="emptyChat" style="display:none">
+        <div class="icon">💬</div>
+        <h3>Say hello!</h3>
+        <p>You matched — start a conversation.</p>
+      </div>
+    </div>
+
+    <div class="chat-input-bar">
+      <input type="text" id="msgInput" placeholder="Type a message…" autocomplete="off" />
+      <button class="btn-send" id="sendBtn">➤</button>
+    </div>
+  </div>
+
+  <script>
+    const token   = localStorage.getItem('token');
+    const me      = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!token)   window.location.href = '/';
+
+    const params  = new URLSearchParams(window.location.search);
+    const matchId = params.get('matchId');
+    if (!matchId) window.location.href = '/matches';
+
+    let otherUser = null;
+    let pollTimer = null;
+
+    function timeStr(iso) {
+      const d = new Date(iso);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderMessages(msgs) {
+      const box = document.getElementById('messages');
+      const empty = document.getElementById('emptyChat');
+      if (msgs.length === 0) { empty.style.display = 'block'; return; }
+      empty.style.display = 'none';
+      box.innerHTML = msgs.map(msg => {
+        const mine = msg.senderId === me.id;
+        return `
+          <div>
+            <div class="msg ${mine ? 'mine' : 'theirs'}">${msg.content}</div>
+            <div class="msg-time">${timeStr(msg.createdAt)}</div>
+          </div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function loadMessages() {
+      const res = await fetch(`/api/messages/${matchId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      renderMessages(await res.json());
+    }
+
+    async function send() {
+      const input   = document.getElementById('msgInput');
+      const content = input.value.trim();
+      if (!content) return;
+      input.value = '';
+
+      await fetch(`/api/messages/${matchId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ content }),
+      });
+      loadMessages();
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', send);
+    document.getElementById('msgInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') send();
+    });
+
+    async function init() {
+      // Load match info to get the other user's name
+      const res = await fetch('/api/matches', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) return;
+      const matches = await res.json();
+      const match   = matches.find(m => m.id === matchId);
+      if (match && match.otherUser) {
+        otherUser = match.otherUser;
+        document.getElementById('chatName').textContent = otherUser.name;
+        const avatarEl = document.getElementById('chatAvatar');
+        if (otherUser.photoUrl) {
+          avatarEl.innerHTML = `<img src="${otherUser.photoUrl}" alt="${otherUser.name}" style="width:100%;height:100%;object-fit:cover;" onerror="this.parentElement.textContent='👤'" />`;
+        }
+      }
+      loadMessages();
+      // Poll for new messages every 3 seconds (simple alternative to WebSockets)
+      pollTimer = setInterval(loadMessages, 3000);
+    }
+
+    // Stop polling when tab is hidden
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearInterval(pollTimer);
+      else pollTimer = setInterval(loadMessages, 3000);
+    });
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spark — Discover</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav>
+    <span class="nav-logo">✦ Spark</span>
+    <div class="nav-links">
+      <a href="/dashboard" class="active">Discover</a>
+      <a href="/matches">Matches</a>
+      <a href="/profile">Profile</a>
+      <a href="#" id="logoutBtn">Logout</a>
+    </div>
+  </nav>
+
+  <div class="page">
+    <div class="container">
+      <!-- Loading -->
+      <div id="loading" class="empty-state">
+        <div class="icon">💫</div>
+        <h3>Loading profiles...</h3>
+      </div>
+
+      <!-- No more profiles -->
+      <div id="noProfiles" class="empty-state" style="display:none">
+        <div class="icon">🎉</div>
+        <h3>You've seen everyone!</h3>
+        <p>Check back later for new people.</p>
+        <a href="/matches" class="btn btn-primary mt-16" style="display:inline-flex;width:auto;">View Matches</a>
+      </div>
+
+      <!-- Swipe deck -->
+      <div id="deckArea" style="display:none">
+        <div class="deck" id="deck">
+          <!-- Profile cards injected by JS -->
+        </div>
+
+        <div class="swipe-actions">
+          <button class="btn btn-icon btn-pass" id="passBtn" title="Pass">✕</button>
+          <button class="btn btn-icon btn-like" id="likeBtn" title="Like">♥</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match popup -->
+  <div class="match-popup" id="matchPopup">
+    <div class="match-popup-card">
+      <h2>It's a Match!</h2>
+      <p class="text-muted">You both liked each other ✨</p>
+      <div class="match-avatars">
+        <div class="match-avatar" id="myAvatar"></div>
+        <div class="match-avatar" id="theirAvatar"></div>
+      </div>
+      <button class="btn btn-primary" id="sendMsgBtn">Send a Message</button>
+      <button class="btn btn-outline mt-8 w-full" id="keepSwipingBtn">Keep Swiping</button>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    const me    = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!token) window.location.href = '/';
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.clear(); window.location.href = '/';
+    });
+
+    let profiles = [];
+    let currentIndex = 0;
+    let currentMatchId = null;
+
+    function avatar(user) {
+      if (user && user.photoUrl) {
+        return `<img src="${user.photoUrl}" alt="${user.name}" onerror="this.parentElement.textContent='👤'" />`;
+      }
+      return '👤';
+    }
+
+    function renderCard(user, extraClass = '') {
+      const tags = (user.interests || []).slice(0, 4).map(i => `<span class="tag">${i}</span>`).join('');
+      return `
+        <div class="profile-card ${extraClass}" data-id="${user.id}">
+          ${user.photoUrl
+            ? `<img src="${user.photoUrl}" alt="${user.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'" />`
+            : ''
+          }
+          <div class="profile-card-placeholder" style="${user.photoUrl ? 'display:none' : ''}">👤</div>
+          <div class="swipe-stamp stamp-like">LIKE</div>
+          <div class="swipe-stamp stamp-pass">NOPE</div>
+          <div class="profile-card-info">
+            <div class="profile-card-name">${user.name}, ${user.age}</div>
+            ${user.bio ? `<div class="profile-card-bio">${user.bio.slice(0, 80)}${user.bio.length > 80 ? '…' : ''}</div>` : ''}
+            ${tags ? `<div class="interests-tags">${tags}</div>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function renderDeck() {
+      const deck = document.getElementById('deck');
+      deck.innerHTML = '';
+      if (currentIndex >= profiles.length) {
+        document.getElementById('deckArea').style.display = 'none';
+        document.getElementById('noProfiles').style.display = 'block';
+        return;
+      }
+      // Show top card + optionally next card (for depth effect)
+      if (currentIndex + 1 < profiles.length) {
+        deck.insertAdjacentHTML('beforeend', renderCard(profiles[currentIndex + 1], 'is-next'));
+      }
+      deck.insertAdjacentHTML('beforeend', renderCard(profiles[currentIndex], 'is-top'));
+      setupDrag();
+    }
+
+    async function doSwipe(direction) {
+      const user = profiles[currentIndex];
+      if (!user) return;
+
+      const res = await fetch('/api/swipe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ swipedId: user.id, direction }),
+      });
+      const data = await res.json();
+
+      if (data.match) {
+        currentMatchId = data.match.id;
+        // Fill match popup
+        document.getElementById('myAvatar').innerHTML   = avatar(me);
+        document.getElementById('theirAvatar').innerHTML = avatar(user);
+        document.getElementById('matchPopup').classList.add('show');
+      }
+
+      currentIndex++;
+      renderDeck();
+    }
+
+    document.getElementById('passBtn').addEventListener('click', () => doSwipe('pass'));
+    document.getElementById('likeBtn').addEventListener('click', () => doSwipe('like'));
+
+    // ── Popup buttons ──
+    document.getElementById('keepSwipingBtn').addEventListener('click', () => {
+      document.getElementById('matchPopup').classList.remove('show');
+    });
+    document.getElementById('sendMsgBtn').addEventListener('click', () => {
+      window.location.href = `/chat?matchId=${currentMatchId}`;
+    });
+
+    // ── Drag/swipe gesture ──────────────────────────────────────────────────
+    function setupDrag() {
+      const card = document.querySelector('.profile-card.is-top');
+      if (!card) return;
+      let startX, dx = 0;
+
+      const onStart = (e) => {
+        startX = (e.touches ? e.touches[0].clientX : e.clientX);
+        card.style.transition = 'none';
+      };
+      const onMove = (e) => {
+        if (startX === undefined) return;
+        dx = (e.touches ? e.touches[0].clientX : e.clientX) - startX;
+        const rot = dx * 0.08;
+        card.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+        const likeStamp = card.querySelector('.stamp-like');
+        const passStamp = card.querySelector('.stamp-pass');
+        likeStamp.style.opacity = Math.max(0, dx / 80);
+        passStamp.style.opacity = Math.max(0, -dx / 80);
+      };
+      const onEnd = () => {
+        if (startX === undefined) return;
+        card.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
+        if (dx > 70) {
+          card.style.transform = `translateX(120%) rotate(20deg)`;
+          card.style.opacity = '0';
+          setTimeout(() => doSwipe('like'), 300);
+        } else if (dx < -70) {
+          card.style.transform = `translateX(-120%) rotate(-20deg)`;
+          card.style.opacity = '0';
+          setTimeout(() => doSwipe('pass'), 300);
+        } else {
+          card.style.transform = '';
+          card.querySelector('.stamp-like').style.opacity = '0';
+          card.querySelector('.stamp-pass').style.opacity = '0';
+        }
+        startX = undefined; dx = 0;
+      };
+
+      card.addEventListener('mousedown',  onStart);
+      card.addEventListener('mousemove',  onMove);
+      card.addEventListener('mouseup',    onEnd);
+      card.addEventListener('mouseleave', onEnd);
+      card.addEventListener('touchstart', onStart, { passive: true });
+      card.addEventListener('touchmove',  onMove,  { passive: true });
+      card.addEventListener('touchend',   onEnd);
+    }
+
+    // ── Initial load ────────────────────────────────────────────────────────
+    async function init() {
+      const res = await fetch('/api/profiles', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { window.location.href = '/'; return; }
+      profiles = await res.json();
+      document.getElementById('loading').style.display = 'none';
+      if (profiles.length === 0) {
+        document.getElementById('noProfiles').style.display = 'block';
+      } else {
+        document.getElementById('deckArea').style.display = 'block';
+        renderDeck();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

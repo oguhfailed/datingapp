@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spark — Matches</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav>
+    <span class="nav-logo">✦ Spark</span>
+    <div class="nav-links">
+      <a href="/dashboard">Discover</a>
+      <a href="/matches" class="active">Matches</a>
+      <a href="/profile">Profile</a>
+      <a href="#" id="logoutBtn">Logout</a>
+    </div>
+  </nav>
+
+  <div class="page">
+    <div class="container">
+      <h2 class="section-title">Your Matches</h2>
+
+      <div id="loading" class="empty-state">
+        <div class="icon">💫</div>
+        <p>Loading...</p>
+      </div>
+
+      <div id="noMatches" class="empty-state" style="display:none">
+        <div class="icon">💔</div>
+        <h3>No matches yet</h3>
+        <p>Keep swiping to find your spark!</p>
+        <a href="/dashboard" class="btn btn-primary mt-16" style="display:inline-flex;width:auto;">Discover People</a>
+      </div>
+
+      <div class="matches-grid" id="matchesGrid" style="display:none"></div>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/';
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.clear(); window.location.href = '/';
+    });
+
+    function avatar(user) {
+      if (user.photoUrl) {
+        return `<img src="${user.photoUrl}" alt="${user.name}"
+                  style="width:100%;height:100%;object-fit:cover;"
+                  onerror="this.parentElement.textContent='👤'" />`;
+      }
+      return '👤';
+    }
+
+    async function load() {
+      const res = await fetch('/api/matches', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { window.location.href = '/'; return; }
+      const matches = await res.json();
+
+      document.getElementById('loading').style.display = 'none';
+
+      if (matches.length === 0) {
+        document.getElementById('noMatches').style.display = 'block';
+        return;
+      }
+
+      const grid = document.getElementById('matchesGrid');
+      grid.style.display = 'grid';
+      grid.innerHTML = matches.map(m => `
+        <a class="match-card" href="/chat?matchId=${m.id}">
+          <div class="match-card-img">${avatar(m.otherUser)}</div>
+          <div class="match-card-info">
+            <div class="match-card-name">${m.otherUser.name}</div>
+            <div class="match-card-age">${m.otherUser.age} yrs</div>
+          </div>
+        </a>`).join('');
+    }
+
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spark — Register</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="auth-page" style="align-items:flex-start; padding-top:40px;">
+    <div class="auth-card" style="margin:0 auto;">
+      <div class="auth-logo">✦ Spark</div>
+      <p class="auth-tagline">Create your profile</p>
+
+      <div id="alert" class="alert alert-error" style="display:none"></div>
+
+      <form id="registerForm">
+        <div class="row">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="name" placeholder="Jane Doe" required />
+          </div>
+          <div class="form-group">
+            <label>Age</label>
+            <input type="number" id="age" placeholder="25" min="18" max="99" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="email" placeholder="you@example.com" required />
+        </div>
+
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="password" placeholder="Min 6 characters" minlength="6" required />
+        </div>
+
+        <div class="row">
+          <div class="form-group">
+            <label>I am a</label>
+            <select id="gender" required>
+              <option value="">Select...</option>
+              <option value="male">Man</option>
+              <option value="female">Woman</option>
+              <option value="nonbinary">Non-binary</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Interested in</label>
+            <select id="interestedIn" required>
+              <option value="">Select...</option>
+              <option value="male">Men</option>
+              <option value="female">Women</option>
+              <option value="both">Everyone</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Bio <span style="font-weight:400; text-transform:none;">(optional)</span></label>
+          <textarea id="bio" placeholder="Tell people about yourself..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Interests <span style="font-weight:400; text-transform:none;">(comma-separated)</span></label>
+          <input type="text" id="interests" placeholder="hiking, coffee, travel, music" />
+        </div>
+
+        <div class="form-group">
+          <label>Profile Photo URL <span style="font-weight:400; text-transform:none;">(optional)</span></label>
+          <input type="url" id="photoUrl" placeholder="https://..." />
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-8">Create Account</button>
+      </form>
+
+      <p class="text-center text-muted mt-16">
+        Already have an account? <a href="/">Sign in</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    if (localStorage.getItem('token')) window.location.href = '/dashboard';
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById('alert');
+      alertEl.style.display = 'none';
+
+      const interests = document.getElementById('interests').value
+        .split(',').map(s => s.trim()).filter(Boolean);
+
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name:         document.getElementById('name').value,
+          email:        document.getElementById('email').value,
+          password:     document.getElementById('password').value,
+          age:          Number(document.getElementById('age').value),
+          gender:       document.getElementById('gender').value,
+          interestedIn: document.getElementById('interestedIn').value,
+          bio:          document.getElementById('bio').value,
+          interests,
+          photoUrl:     document.getElementById('photoUrl').value,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user',  JSON.stringify(data.user));
+        window.location.href = '/dashboard';
+      } else {
+        alertEl.textContent = data.error;
+        alertEl.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

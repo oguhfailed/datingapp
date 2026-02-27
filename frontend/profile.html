@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spark — Edit Profile</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav>
+    <span class="nav-logo">✦ Spark</span>
+    <div class="nav-links">
+      <a href="/dashboard">Discover</a>
+      <a href="/matches">Matches</a>
+      <a href="/profile" class="active">Profile</a>
+      <a href="#" id="logoutBtn">Logout</a>
+    </div>
+  </nav>
+
+  <div class="page">
+    <div class="container">
+      <div class="card">
+        <div class="profile-avatar-lg" id="avatarPreview">👤</div>
+
+        <div id="alert" class="alert" style="display:none"></div>
+
+        <form id="profileForm">
+          <div class="form-group">
+            <label>Profile Photo URL</label>
+            <input type="url" id="photoUrl" placeholder="https://…" />
+          </div>
+
+          <div class="row">
+            <div class="form-group">
+              <label>Name</label>
+              <input type="text" id="name" required />
+            </div>
+            <div class="form-group">
+              <label>Age</label>
+              <input type="number" id="age" min="18" max="99" required />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="form-group">
+              <label>I am a</label>
+              <select id="gender" required>
+                <option value="male">Man</option>
+                <option value="female">Woman</option>
+                <option value="nonbinary">Non-binary</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Interested in</label>
+              <select id="interestedIn" required>
+                <option value="male">Men</option>
+                <option value="female">Women</option>
+                <option value="both">Everyone</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Bio</label>
+            <textarea id="bio" placeholder="Tell people about yourself..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Interests <span style="font-weight:400;text-transform:none;">(comma-separated)</span></label>
+            <input type="text" id="interests" placeholder="hiking, coffee, travel, music" />
+          </div>
+
+          <button type="submit" class="btn btn-primary mt-8">Save Changes</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/';
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.clear(); window.location.href = '/';
+    });
+
+    function updateAvatarPreview(url) {
+      const el = document.getElementById('avatarPreview');
+      if (url) {
+        el.innerHTML = `<img src="${url}" alt="Profile" onerror="this.parentElement.textContent='👤'" />`;
+      } else {
+        el.textContent = '👤';
+      }
+    }
+
+    document.getElementById('photoUrl').addEventListener('input', (e) => {
+      updateAvatarPreview(e.target.value);
+    });
+
+    async function load() {
+      const res = await fetch('/api/profile/me', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { window.location.href = '/'; return; }
+      const u = await res.json();
+
+      document.getElementById('name').value        = u.name        || '';
+      document.getElementById('age').value         = u.age         || '';
+      document.getElementById('gender').value      = u.gender      || 'male';
+      document.getElementById('interestedIn').value= u.interestedIn|| 'both';
+      document.getElementById('bio').value         = u.bio         || '';
+      document.getElementById('interests').value   = (u.interests || []).join(', ');
+      document.getElementById('photoUrl').value    = u.photoUrl    || '';
+      updateAvatarPreview(u.photoUrl);
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById('alert');
+
+      const interests = document.getElementById('interests').value
+        .split(',').map(s => s.trim()).filter(Boolean);
+
+      const res = await fetch('/api/profile/me', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          name:         document.getElementById('name').value,
+          age:          Number(document.getElementById('age').value),
+          gender:       document.getElementById('gender').value,
+          interestedIn: document.getElementById('interestedIn').value,
+          bio:          document.getElementById('bio').value,
+          interests,
+          photoUrl:     document.getElementById('photoUrl').value,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        localStorage.setItem('user', JSON.stringify(data));
+        alertEl.className = 'alert alert-success';
+        alertEl.textContent = 'Profile saved!';
+      } else {
+        alertEl.className = 'alert alert-error';
+        alertEl.textContent = data.error;
+      }
+      alertEl.style.display = 'block';
+      setTimeout(() => { alertEl.style.display = 'none'; }, 3000);
+    });
+
+    load();
+  </script>
+</body>
+</html>
